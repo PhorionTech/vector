@@ -184,6 +184,7 @@ mod integration_test {
             encoding: TextSerializerConfig::default().into(),
             key_field: None,
             auth: KafkaAuthConfig {
+                auth: None,
                 sasl: None,
                 tls: None,
             },
@@ -455,7 +456,11 @@ mod integration_test {
 
         let topic = format!("test-{}", random_string(10));
         let headers_key = ConfigTargetPath::try_from("headers_key".to_string()).unwrap();
-        let kafka_auth = KafkaAuthConfig { sasl, tls };
+        let kafka_auth = KafkaAuthConfig {
+            auth: None,
+            sasl,
+            tls,
+        };
         let config = KafkaSinkConfig {
             bootstrap_servers: server.clone(),
             topic: Template::try_from(format!("{topic}-%Y%m%d")).unwrap(),

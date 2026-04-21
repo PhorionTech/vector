@@ -38,10 +38,12 @@ pub struct KafkaSink {
 
 pub(crate) fn create_producer(
     client_config: ClientConfig,
+    oauth: Option<crate::kafka::KafkaOauthConfig>,
 ) -> crate::Result<FutureProducer<KafkaStatisticsContext>> {
     let producer = client_config
         .create_with_context(KafkaStatisticsContext {
             expose_lag_metrics: false,
+            oauth,
             span: Span::current(),
         })
         .context(KafkaCreateFailedSnafu)?;
@@ -50,8 +52,9 @@ pub(crate) fn create_producer(
 
 impl KafkaSink {
     pub(crate) fn new(config: KafkaSinkConfig) -> crate::Result<Self> {
+        let oauth = config.auth.oauth_config();
         let producer_config = config.to_rdkafka()?;
-        let producer = create_producer(producer_config)?;
+        let producer = create_producer(producer_config, oauth)?;
         let transformer = config.encoding.transformer();
         let serializer = config.encoding.build()?;
         let encoder = Encoder::<()>::new(serializer);
@@ -117,6 +120,7 @@ pub(crate) async fn healthcheck(
     healthcheck_options: SinkHealthcheckOptions,
 ) -> crate::Result<()> {
     trace!("Healthcheck started.");
+    let oauth = config.auth.oauth_config();
     let client_config = config.to_rdkafka().unwrap();
     let topic: Option<String> = match config.healthcheck_topic {
         Some(topic) => Some(topic),
@@ -133,7 +137,13 @@ pub(crate) async fn healthcheck(
     };
 
     tokio::task::spawn_blocking(move || {
-        let producer: BaseProducer = client_config.create().unwrap();
+        let producer: BaseProducer<KafkaStatisticsContext> = client_config
+            .create_with_context(KafkaStatisticsContext {
+                expose_lag_metrics: false,
+                oauth,
+                span: Span::current(),
+            })
+            .unwrap();
         let topic = topic.as_ref().map(|topic| &topic[..]);
 
         producer

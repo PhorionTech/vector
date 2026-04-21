@@ -1233,6 +1233,7 @@ fn create_consumer(
             config.metrics.topic_lag_metric,
             acknowledgements,
             callbacks,
+            config.auth.oauth_config(),
             Span::current(),
         ))
         .context(CreateSnafu)?;
@@ -1273,11 +1274,13 @@ impl KafkaSourceContext {
         expose_lag_metrics: bool,
         acknowledgements: bool,
         callbacks: UnboundedSender<KafkaCallback>,
+        oauth: Option<kafka::KafkaOauthConfig>,
         span: Span,
     ) -> Self {
         Self {
             stats: kafka::KafkaStatisticsContext {
                 expose_lag_metrics,
+                oauth,
                 span,
             },
             acknowledgements,
@@ -1360,8 +1363,17 @@ impl KafkaSourceContext {
 }
 
 impl ClientContext for KafkaSourceContext {
+    const ENABLE_REFRESH_OAUTH_TOKEN: bool = true;
+
     fn stats(&self, statistics: Statistics) {
         self.stats.stats(statistics)
+    }
+
+    fn generate_oauth_token(
+        &self,
+        oauthbearer_config: Option<&str>,
+    ) -> Result<rdkafka::client::OAuthToken, Box<dyn std::error::Error>> {
+        self.stats.generate_oauth_token(oauthbearer_config)
     }
 }
 
